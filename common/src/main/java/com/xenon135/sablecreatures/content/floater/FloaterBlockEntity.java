@@ -1,6 +1,7 @@
 package com.xenon135.sablecreatures.content.floater;
 
 import com.xenon135.sablecreatures.index.CreaturesBlockEntities;
+import com.xenon135.sablecreatures.utility.ai.StateMachine;
 import dev.ryanhcode.sable.api.block.BlockEntitySubLevelActor;
 import dev.ryanhcode.sable.api.physics.force.ForceGroups;
 import dev.ryanhcode.sable.api.physics.force.QueuedForceGroup;
@@ -28,6 +29,7 @@ public class FloaterBlockEntity extends BlockEntity implements BlockEntitySubLev
     Vector3d force = new Vector3d();
     double P = 0.5;
     BlockPos targetBlock = null;
+    StateMachine stateMachine;
 
 
     public FloaterBlockEntity(BlockPos pos, BlockState state){

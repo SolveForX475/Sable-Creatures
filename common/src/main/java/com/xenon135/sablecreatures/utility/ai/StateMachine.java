@@ -7,19 +7,25 @@ public class StateMachine {
 
     private State currentState;
 
-    public void runStateMachine(){
-        currentState = currentState.calculateNewState();
-        currentState.action.run();
+    public StateMachine(State initialState){
+        currentState = initialState;
     }
 
-    public static class State {
+    public void runStateMachine(){
+        State newState = currentState.calculateNewState();
+        if (newState != currentState){
+            newState.reset();
+            currentState = newState;
+        }
+        currentState.runAction();
+    }
+
+    public static abstract class State {
         final String name;
-        final Runnable action;
         final ArrayList<Transition> transitions;
 
-        public State(String name, Runnable action){
+        public State(String name){
             this.name = name;
-            this.action = action;
             transitions = new ArrayList<Transition>();
         }
 
@@ -34,6 +40,26 @@ public class StateMachine {
                 }
             }
             return this;
+        }
+        public abstract void reset();
+        public abstract void runAction();
+    }
+
+    public static class SimpleState extends State{
+
+        final Runnable action;
+
+        public SimpleState(String name, Runnable action){
+            super(name);
+            this.action = action;
+        }
+
+        @Override
+        public void reset() {}
+
+        @Override
+        public void runAction() {
+            action.run();
         }
     }
 
