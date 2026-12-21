@@ -1,48 +1,49 @@
 package com.xenon135.sablecreatures.utility.ai;
 
 import java.util.ArrayList;
-import java.util.Objects;
 import java.util.function.BooleanSupplier;
 
 public class StateMachine {
 
-    private final ArrayList<Transition> transitions = new ArrayList<Transition>();
-    private String currentState;
-    private String defaultState;
+    private State currentState;
 
-    public void addTransition(Transition transition){
-        transitions.add(transition);
+    public void runStateMachine(){
+        currentState = currentState.calculateNewState();
+        currentState.action.run();
     }
 
-    public void setDefaultState(String newDefaultState){
-        this.defaultState = newDefaultState;
-    }
+    public static class State {
+        final String name;
+        final Runnable action;
+        final ArrayList<Transition> transitions;
 
-    public void execute(){
-        if (currentState == null){
-            currentState = defaultState;
+        public State(String name, Runnable action){
+            this.name = name;
+            this.action = action;
+            transitions = new ArrayList<Transition>();
         }
-        for (Transition transition : transitions) {
-            if (Objects.equals(transition.fromState, currentState) && transition.condition.getAsBoolean()){
-                currentState = transition.toState;
-                break;
+
+        public void addTransition(Transition newTransition){
+            transitions.add(newTransition);
+        }
+
+        public State calculateNewState(){
+            for (Transition transition : transitions){
+                if (transition.condition.getAsBoolean()){
+                    return transition.newState;
+                }
             }
+            return this;
         }
     }
 
-    public String getCurrentState(){
-        return currentState;
-    }
+    public static class Transition{
+        final BooleanSupplier condition;
+        final State newState;
 
-    public static class Transition {
-        String fromState;
-        String toState;
-        BooleanSupplier condition;
-
-        public Transition(String fromState, String toState, BooleanSupplier condition){
-            this.fromState = fromState;
-            this.toState = toState;
+        public Transition(BooleanSupplier condition, State newState){
             this.condition = condition;
+            this.newState = newState;
         }
     }
 }
