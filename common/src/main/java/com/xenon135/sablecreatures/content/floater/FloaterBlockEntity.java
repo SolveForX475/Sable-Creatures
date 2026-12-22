@@ -1,7 +1,8 @@
 package com.xenon135.sablecreatures.content.floater;
 
+import com.sun.jna.platform.win32.WinNT;
 import com.xenon135.sablecreatures.index.CreaturesBlockEntities;
-import com.xenon135.sablecreatures.utility.ai.StateMachine;
+import com.xenon135.sablecreatures.utility.StateMachine;
 import dev.ryanhcode.sable.api.block.BlockEntitySubLevelActor;
 import dev.ryanhcode.sable.api.physics.force.ForceGroups;
 import dev.ryanhcode.sable.api.physics.force.QueuedForceGroup;
@@ -10,7 +11,6 @@ import dev.ryanhcode.sable.companion.math.JOMLConversion;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Vec3i;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -19,7 +19,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.joml.Vector3d;
 
 import javax.annotation.Nullable;
-import java.util.ArrayList;
 
 public class FloaterBlockEntity extends BlockEntity implements BlockEntitySubLevelActor {
 
@@ -27,24 +26,58 @@ public class FloaterBlockEntity extends BlockEntity implements BlockEntitySubLev
     Vector3d localPos = new Vector3d();
     Vector3d globalPos = new Vector3d();
     Vector3d force = new Vector3d();
+    Vector3d difference = new Vector3d();
+    Vector3d velocity = new Vector3d();
     double P = 0.5;
+    double P2 = 0.5;
     BlockPos targetBlock = null;
     StateMachine stateMachine;
 
 
     public FloaterBlockEntity(BlockPos pos, BlockState state){
         super(CreaturesBlockEntities.FLOATER.get(), pos, state);
+        StateMachine.SimpleState idle = new StateMachine.SimpleState("idle", this::idle, (level) -> {});
+        StateMachine.SimpleState seeking = new StateMachine.SimpleState("seeking", this::seeking, (level) -> {});
+        StateMachine.TimedState eat = new StateMachine.TimedState("eat", this::idle, this::eat);
+        StateMachine.SimpleState breakBlock = new StateMachine.SimpleState("breakBlock", (a,b,c)->{}, this::breakBlock);
+        idle.addTransition(new StateMachine.Transition(this::isByBlock, seeking));
+        seeking.addTransition(new StateMachine.Transition(()->{return (!this.isByBlock());}, idle));
+        seeking.addTransition(new StateMachine.Transition(()-> {return targetPos.sub(globalPos, difference).length() < 1;}, eat));
+        eat.addTransition(new StateMachine.Transition(()->{return eat.getTicks() >= 20;}, breakBlock));
+        breakBlock.addTransition(new StateMachine.Transition(()->{return true;}, idle));
+        stateMachine = new StateMachine(idle);
+    }
+
+    public void idle(ServerSubLevel subLevel, RigidBodyHandle handle, double timeStep){
+        final QueuedForceGroup forceGroup = subLevel.getOrCreateQueuedForceGroup(ForceGroups.PROPULSION.get());
+        final Vector3d jomlPos = JOMLConversion.toJOML(this.worldPosition.getCenter());
+        subLevel.logicalPose().transformPosition(jomlPos, new Vector3d()).sub(subLevel.lastPose().transformPosition(jomlPos, new Vector3d()), velocity).mul(20.0F);
+        force.set(velocity).negate().mul(P2);
+        System.out.println(force);
+        forceGroup.applyAndRecordPointForce(localPos, subLevel.logicalPose().transformNormalInverse(force));
+    }
+
+    public void eat(Level level){
+
+    }
+
+    public void breakBlock(Level level){
+        level.destroyBlock(targetBlock, false);
+    }
+
+    public void seeking(ServerSubLevel subLevel, RigidBodyHandle handle, double timeStep){
+        final QueuedForceGroup forceGroup = subLevel.getOrCreateQueuedForceGroup(ForceGroups.PROPULSION.get());
+        targetPos.sub(globalPos, force).mul(P);
+        clampVectorLength(force, 0, 0.5);
+        forceGroup.applyAndRecordPointForce(localPos, subLevel.logicalPose().transformNormalInverse(force));
     }
 
     @Override
     public void sable$physicsTick(ServerSubLevel subLevel, RigidBodyHandle handle, double timeStep) {
-        final QueuedForceGroup forceGroup = subLevel.getOrCreateQueuedForceGroup(ForceGroups.PROPULSION.get());
-        JOMLConversion.atLowerCornerOf(this.getBlockPos(), localPos);
+        force.set(0);
+        JOMLConversion.atLowerCornerOf(worldPosition, localPos);
         subLevel.logicalPose().transformPosition(localPos, globalPos);
-        if (targetBlock == null) { return; }
-        targetPos.sub(globalPos, force).mul(P);
-        clampVectorLength(force, 0, 1);
-        forceGroup.applyAndRecordPointForce(localPos, subLevel.logicalPose().transformNormalInverse(force));
+        stateMachine.runStatePhysAction(subLevel, handle, timeStep);
     }
 
     public void clampVectorLength(Vector3d vector, double lengthMin, double lengthMax){
@@ -59,10 +92,16 @@ public class FloaterBlockEntity extends BlockEntity implements BlockEntitySubLev
 
     private void tickBE(Level level){
         BlockPos pos = new BlockPos((int) globalPos.x, (int) globalPos.y, (int) globalPos.z);
-        targetBlock = findNearestBlockInstance(pos, 10, Blocks.BAMBOO, level);
+        targetBlock = findNearestBlockInstance(pos, 10, Blocks.CHORUS_FLOWER, level);
         if (targetBlock != null){
             JOMLConversion.atCenterOf(targetBlock, targetPos);
         }
+        stateMachine.updateState();
+        stateMachine.runStateTickAction(level);
+    }
+
+    public boolean isByBlock(){
+        return this.targetBlock != null;
     }
 
     @Nullable
