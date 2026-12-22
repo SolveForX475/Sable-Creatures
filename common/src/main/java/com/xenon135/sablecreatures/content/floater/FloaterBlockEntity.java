@@ -42,7 +42,7 @@ public class FloaterBlockEntity extends BlockEntity implements BlockEntitySubLev
         StateMachine.SimpleState breakBlock = new StateMachine.SimpleState("breakBlock", (a,b,c)->{}, this::breakBlock);
         idle.addTransition(new StateMachine.Transition(this::isByBlock, seeking));
         seeking.addTransition(new StateMachine.Transition(()->{return (!this.isByBlock());}, idle));
-        seeking.addTransition(new StateMachine.Transition(()-> {return targetPos.sub(globalPos, difference).length() < 1;}, eat));
+        seeking.addTransition(new StateMachine.Transition(()-> {return targetPos.sub(globalPos, difference).length() < 2;}, eat));
         eat.addTransition(new StateMachine.Transition(()->{return eat.getTicks() >= 20;}, breakBlock));
         breakBlock.addTransition(new StateMachine.Transition(()->{return true;}, idle));
         stateMachine = new StateMachine(idle);
@@ -62,6 +62,7 @@ public class FloaterBlockEntity extends BlockEntity implements BlockEntitySubLev
     }
 
     public void breakBlock(Level level){
+        if (targetBlock == null) return;
         level.destroyBlock(targetBlock, false);
     }
 
@@ -75,7 +76,7 @@ public class FloaterBlockEntity extends BlockEntity implements BlockEntitySubLev
     @Override
     public void sable$physicsTick(ServerSubLevel subLevel, RigidBodyHandle handle, double timeStep) {
         force.set(0);
-        JOMLConversion.atLowerCornerOf(worldPosition, localPos);
+        JOMLConversion.atCenterOf(worldPosition, localPos);
         subLevel.logicalPose().transformPosition(localPos, globalPos);
         stateMachine.runStatePhysAction(subLevel, handle, timeStep);
     }
